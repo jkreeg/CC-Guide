@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Card Picker</title>
+<meta name="claude:search" content="A credit card rewards guide. Choose a spending category to see which card earns the most this quarter, including rotating 5% categories. A simple cash back category tracker.">
+<style>
+:root{color-scheme:light;--bg:#f2f5f4;--card:#fff;--ink:#14211d;--accent:#0b6e52;--line:#cbd8d3;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1715;--card:#19241f;--ink:#e7f1ed;--accent:#55d3a8;--line:#32453d}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1715;--card:#19241f;--ink:#e7f1ed;--accent:#55d3a8;--line:#32453d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:14px}
+h1{margin:4px 0;font-size:1.7rem}h2{font-size:1.1rem;margin:18px 0 6px}
+select{width:100%;font:inherit;padding:10px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+.c{display:flex;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:6px}
+.c.top{border:3px solid var(--accent)}.c b{font-size:1.4rem;color:var(--accent)}
+small{display:block;opacity:.8}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px}
+label{display:block;padding:5px 0}input{width:20px;height:20px;vertical-align:middle;margin-right:8px;accent-color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<h1>Credit Card Guide</h1>
+<select id="q" aria-label="Quarter"></select>
+<select id="cat" aria-label="Category"></select>
+<div id="list" aria-live="polite"></div>
+<h2>Rotating categories</h2>
+<div id="rot"></div>
+<h2>Settings</h2>
+<label><input type="checkbox" id="prime">I have Amazon Prime</label>
+<small>Points and miles are counted as 1¢ each. Rates checked December 26, 2026; confirm in your card apps. Grocery rates generally exclude Walmart and Target.</small>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const CATS=["Groceries","Dining","Gas & EV charging","Amazon","Whole Foods","Online groceries","Streaming","Entertainment","Utilities","Home improvement","Department stores","Drugstores","Transit & rideshare","United flights","Hotels booked direct","Other travel","Chase Travel bookings","Everything else"];
+const KNOWN={"2026Q4":{d:["Dining","Entertainment","Utilities"],f:["Groceries","Dining"]},"2027Q1":{d:["Groceries","Home improvement","Department stores"],f:["Groceries","Streaming"]}};
+const KEY="card-picker";
+let S={flex:true,prime:true,q:{}};
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const data=k=>S.q[k]||(S.q[k]={d:[...(KNOWN[k]||{}).d||[]],f:[...(KNOWN[k]||{}).f||[]],da:false,fa:false});
+function cards(){const p=S.prime;return[
+["Discover it",{},1,"d"],
+["Chase Freedom Flex",{"Dining":3,"Drugstores":3,"Chase Travel bookings":5},1,"f"],
+["United Explorer",{"United flights":3,"Dining":2,"Hotels booked direct":2},1],
+["Sapphire Preferred",{"Chase Travel bookings":5,"Dining":3,"Gas & EV charging":3,"Streaming":3,"Online groceries":3,"Other travel":2,"United flights":2,"Hotels booked direct":2},1],
+["Amex Blue Cash Preferred",{"Groceries":6,"Streaming":6,"Gas & EV charging":3,"Transit & rideshare":3},1],
+[p?"Prime Visa":"Amazon Visa",{"Amazon":p?5:3,"Whole Foods":p?5:3,"Chase Travel bookings":p?5:2,"Dining":2,"Gas & EV charging":2,"Transit & rideshare":2},1]]}
+function rate([name,r,base,rk],cat,k){
+  const t=cat=="Whole Foods"?["Whole Foods","Groceries"]:[cat];
+  let best=base,note="";
+  for(const c of t){
+    const own=r[c]||base;if(own>best){best=own;note=name.startsWith("Amex")&&c=="Groceries"?"Up to $6,000 a year":""}
+    if(rk){const q=data(k);if(q[rk].includes(c)){
+      const v=5+own-base;
+      if(v>best){best=v;note="Rotating: first $1,500 this quarter"}}}
+  }
+  return{name,best,note}}
+function show(){
+  const k=$("q").value,cat=$("cat").value,l=cards().map(c=>rate(c,cat,k)).sort((a,b)=>b.best-a.best);
+  $("list").textContent="";
+  l.forEach(x=>{const d=document.createElement("div");d.className="c"+(x.best==l[0].best?" top":"");
+    d.innerHTML="<span><span></span><small></small></span><b></b>";
+    d.querySelector("span span").textContent=x.name;d.querySelector("small").textContent=x.note;d.querySelector("b").textContent=x.best+"%";$("list").append(d)});
+}
+function rot(){
+  const k=$("q").value,q=data(k);$("rot").textContent="";
+  [["d","Discover it"],["f","Chase Freedom Flex"]].forEach(([id,name])=>{
+    const add=(parent,text,on,fn)=>{const l=document.createElement("label"),i=document.createElement("input");i.type="checkbox";i.checked=on;i.onchange=()=>{fn(i.checked);save();show()};l.append(i,text);parent.append(l)};
+    const d=document.createElement("details"),s=document.createElement("summary");
+    s.textContent="Edit "+name+" categories ("+(q[id].join(", ")||"none entered")+")";d.append(s);
+    CATS.slice(0,-1).forEach(c=>add(d,c,q[id].includes(c),v=>{q[id]=v?[...q[id],c]:q[id].filter(x=>x!=c);s.textContent="Edit "+name+" categories ("+(q[id].join(", ")||"none entered")+")"}));
+    $("rot").append(d)});
+}
+const now=new Date();let y=now.getFullYear(),n=Math.floor(now.getMonth()/3)+1;
+for(let i=0;i<4;i++){$("q").add(new Option("Q"+n+" "+y+(i?"":" (now)"),y+"Q"+n));if(++n>4){n=1;y++}}
+CATS.forEach(c=>$("cat").add(new Option(c)));
+$("prime").checked=S.prime;
+$("prime").onchange=()=>{S.prime=$("prime").checked;save();show()};
+$("q").onchange=()=>{rot();show()};$("cat").onchange=show;
+rot();show();
+</script>
+</body>
+</html>
